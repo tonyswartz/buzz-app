@@ -135,6 +135,40 @@ it("follows the session's sign-in server for its origin", () => {
   expect(backend.origin).toBe("https://app.builderlabstaging.xyz");
 });
 
+it.each([true, false])(
+  "uses only the explicitly confirmed reversible/legacy operation (reversible=%s)",
+  async (reversible) => {
+    const key = "ab".repeat(32);
+    const current = {
+      identity: { pubkey_hex: key },
+      ...(reversible ? { capabilities: { can_repair_identity: true } } : {}),
+    };
+    const { backend, signIn, requests } = setup({
+      ...signedIn,
+      "/v1/buzz/nostr-identities/current": { body: current },
+      "/v1/buzz/nostr-identities/unpair": { body: { state: "unpaired" } },
+      "/v1/buzz/nostr-identities/delete": {
+        body: { identity: { pubkey_hex: key } },
+      },
+    });
+    await signIn();
+    await backend.send(reversible ? "unbind" : "legacy-unbind", {
+      expected_pubkey_hex: key,
+    });
+    expect(requests.at(-1)).toMatchObject({
+      url: `${API}/v1/buzz/nostr-identities/${reversible ? "unpair" : "delete"}`,
+      body: JSON.stringify(reversible ? { expected_pubkey_hex: key } : {}),
+    });
+    const before = requests.length;
+    await expect(
+      backend.send(reversible ? "legacy-unbind" : "unbind", {
+        expected_pubkey_hex: key,
+      }),
+    ).rejects.toThrow("consequences again");
+    expect(requests).toHaveLength(before + 1);
+  },
+);
+
 it("forwards only allowlisted fields to the configured Builderlab", async () => {
   const { backend, signIn, requests } = setup({
     ...signedIn,
