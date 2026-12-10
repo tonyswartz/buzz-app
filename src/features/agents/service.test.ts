@@ -2820,7 +2820,9 @@ describe("a plugin's wake", () => {
           kind: "conversation",
           scope: { viewer, communityOrigin: "https://buzz.example" },
           channelId: channel,
-          ...(channelType ? {} : { threadRootId: root, messageId: root }),
+          ...(channelType
+            ? {}
+            : { threadRootId: root, messageId: root, messageLink: true }),
         });
         expect(parseOpenTarget(target)).toEqual(target);
         expect(
